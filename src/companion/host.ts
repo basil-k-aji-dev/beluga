@@ -57,7 +57,8 @@ import {
   VIEW_TURNS,
   parsePhoneFrame,
 } from './protocol.js';
-import { runFileMime } from '../core/sentinel/columns.js';
+import { documentMime, runFileMime } from '../core/sentinel/columns.js';
+import { baseName } from '../core/sentinel/whale-file-model.js';
 import type { SentinelData } from '../core/sentinel/sentinels.js';
 import { type MirrorStatus, PhoneControl, type PhoneLinkHandle, type PhoneTouch, type TunnelEnd, type TunnelSide, type VideoPiece, phoneErrorText } from './phone-control.js';
 import { type Macro, PhoneMacros } from './phone-macros.js';
@@ -991,6 +992,11 @@ export class CompanionHost {
       metrics: data.metrics.map((m) => ({ ...m, ref: this.refs.docRef({ history: m.name, sentinelId }) })),
       runs: data.runs.map((r) => ({ ...r, files: r.files.map((f) => ({ ...f, ref: this.refs.docRef({ run: r.runId, name: f.name }), mime: runFileMime(f.name) })) })),
       keepsDays: data.keepsDays,
+      // Its own scripts and notes stay on the computer, and so does a kind that isn't a document (it may be source).
+      files: (data.files ?? [])
+        .filter((f) => !f.work && documentMime(f.name) !== 'application/octet-stream')
+        .slice(0, 200)
+        .map((f) => ({ name: f.name, label: baseName(f.name).slice(0, 256), size: f.size, at: f.at, ref: this.refs.docRef({ file: f.name, sentinelId }), mime: documentMime(f.name) })),
     };
   }
 

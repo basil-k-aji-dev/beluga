@@ -322,6 +322,9 @@ widgets (`SentinelPageView.tiles`), and its data as before. What it mended about
 (`TurnView.mended`, `sentinel.putBack`). Making a whale, its steps and its look stay on the computer.
 The Home screen widgets are the same pictures: the app works them out as plain shapes (`lib/widget-art.ts`) and Android
 only paints them (`SeaPaint.kt`), once for light and once for dark, so they also change over at night.
+1.86 brings a whale's own files: `DataListView.files` (`sentinel.dataList`), what it made for you in its folder, as refs the phone
+streams, and `sentinel.fileOpen` (Open on your computer). Its scripts, its notes and any file of an unknown kind are never listed.
+An older Mac sends none; an older phone drops them.
 1.44 (BLG-172) brings child threads to the phone (`SINCE.threads`). With Agent threads on, each row of
 Work shows its chat's harness mark (`ConvSummary.harness`). A thread has no row in Work or Home, as in the Mac's
 sidebar: its chat's row stands for it, works while it works and needs you when it does. A kept thread is a row of its

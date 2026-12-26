@@ -28,7 +28,7 @@ import type { PrLook, PrPlace, SentinelChat, SentinelClaude, SentinelFriends, Se
 import { wakeRefusal } from './wake.js';
 import { plasticDeps, plasticPort } from './plastic-port.js';
 import { Sentinels, type SentinelsDeps } from './sentinels.js';
-import { existsSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { runAsAsker } from '../client-context.js';
 import { factoriesOf, factoryExtensionOf, memberPolicyOf } from '../../factory/host.js';
 import { accountOf, askerFor, memberOf, teamBehind } from '../../factory/sentinel-rule.js';
@@ -42,7 +42,7 @@ import { launchWhales, sharedWhaleDeps } from '../friend-share/whale-launch.js';
 import { ownWorkOf } from '../../machines/own-work.js';
 import { keepWidgetSnapshot } from './widgets.js';
 import path from 'node:path';
-import { homedir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { isSecretPath } from '../shares.js';
 import { computerProbe } from './triggers/computer-probe.js';
 import { folderPath } from './triggers/computer.js';
@@ -68,10 +68,12 @@ export function launchSentinel(host: SentinelHost): () => void {
   let back = 0;
   const claude = ownClaude(session, store);
   const services = host.demo ? demoServices() : undefined;
+  const demoFiles = host.demo ? mkdtempSync(path.join(tmpdir(), 'beluga-demo-whales-')) : undefined;
   const onAFactory = !host.demo && existsSync(path.join(belugaHome(), 'factory', 'factory.json'));
   const parts: SentinelsDeps = {
     store,
     dir: host.demo ? null : belugaHome(),
+    ...(demoFiles ? { filesHome: demoFiles } : {}),
     now: () => Date.now() - back,
     selfId: () => session.selfId,
     // Kept on more than one computer of yours: one of them runs each slot (BLG-1486).
@@ -143,6 +145,7 @@ export function launchSentinel(host: SentinelHost): () => void {
     claude.close();
     detachSentinel(session);
     sentinels.stopAll();
+    if (demoFiles) rmSync(demoFiles, { recursive: true, force: true });
     store.dispatch({ type: 'sentinel_off' });
   };
 }

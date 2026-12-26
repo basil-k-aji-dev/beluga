@@ -32,6 +32,8 @@ import { type Dashboard, type MetricRef, OUTPUT_STEP_KINDS, type StepRef, TILE_I
 import { Dashboards, type TileInput, type TilePatch } from './dashboards.js';
 import { type DocumentRead, FILES_DIR, FILES_KEEP_DAYS, runFileMime, type MetricColumn, SIGNED_SECONDS, STORAGE_MAX, documentMime, isDocumentKind, safeFileName, sameRow, sizeWords, splitStorage, storageName, takeDocuments, typedWords, withStorage } from './columns.js';
 import { RunFolders, SentinelFile, pruneRuns } from './files.js';
+import { type FilesSeen, WhaleFiles } from './whale-files.js';
+import { MADE_KEPT, type RunMade, type WhaleFile, baseName } from './whale-file-model.js';
 import { signStorageUrl } from './storage-sign.js';
 import { MetricFiles } from './metric-files.js';
 import { type ExportFormat, exportName, metricExport } from './data-export.js';
@@ -149,6 +151,8 @@ export interface SentinelVars {
 
 export interface SentinelsDeps {
   readonly store: Store;
+  /** Where the whales' own folders are, when not in `dir` (the demo's, which keeps the rest in memory). */
+  readonly filesHome?: string;
   /** Where sentinel.json and the runs' folders live (~/.beluga); null: memory only. */
   readonly dir: string | null;
   readonly now?: () => number;
@@ -288,6 +292,8 @@ export interface RunSentinel {
   readonly inRun: boolean;
   /** A run's conversation, also after it ended: the folder with its steps' outputs, which it may read (policy.ts stepFolder). */
   readonly stepFolder?: string;
+  /** The whale's own folder, which its runs and its own chat read and write (policy.ts whaleFolder). */
+  readonly whaleFolder?: string;
   /** In a run, or in its own chat: what its sentinel may do. */
   readonly access?: Sentinel['access'];
   /** Nobody asked for this turn: a sentinel's run led to it, or it started it itself. It merges nothing by itself. */
@@ -334,6 +340,10 @@ export class Sentinels {
   private runAtOnce: number;
   private readonly file: SentinelFile;
   readonly folders: RunFolders;
+  /** Each whale's own folder, the same at every run. */
+  readonly whaleFiles: WhaleFiles;
+  /** What was in a whale's folder when a turn of its own chat began, by the turn. */
+  private readonly turnFiles = new Map<string, { readonly id: string; readonly seen: FilesSeen }>();
   private readonly runner: SentinelRunner;
   private readonly now: () => number;
   /** "Your Claude", "your Codex": this Mac's agent, in a sentence. */
@@ -410,6 +420,7 @@ export class Sentinels {
     this.now = deps.now ?? Date.now;
     this.file = new SentinelFile(deps.dir, this.now, deps.saveDelayMs ?? 300);
     this.folders = new RunFolders(deps.dir);
+    this.whaleFiles = new WhaleFiles(deps.filesHome ?? deps.dir);
     const data = this.file.load();
     this.runAtOnce = data.runAtOnce;
     this.cursors = { ...data.cursors };
@@ -471,6 +482,7 @@ export class Sentinels {
       pick: (id) => (deps.covers ? deps.covers.pick(id) : this.chats.stepPick(id)),
       notify: (e, s) => deps.notify(e, s),
       folders: this.folders,
+      whaleFiles: this.whaleFiles,
       project: (id) => {
         const p = deps.store.getState().projects.find((x) => x.id === id);
         return p ? { name: p.name, root: p.root } : undefined;
@@ -1007,7 +1019,7 @@ export class Sentinels {
   }
 
   /** Delete a sentinel: its run stops; its runs' folders go with the next prune. `moved`: it went to another computer (Move To), not deleted. */
-  remove(ref: string, opts: { readonly moved?: boolean } = {}): void {
+  remove(ref: string, opts: { readonly moved?: boolean; readonly filesStay?: boolean } = {}): void {
     const s = this.need(ref);
     // Its run stops; when it ends it's gone with the sentinel (record ignores a run whose sentinel is gone).
     this.active.get(s.id)?.abort.abort();
@@ -1030,6 +1042,9 @@ export class Sentinels {
     const { [s.id]: _metrics, ...metrics } = this.metrics;
     this.metrics = metrics;
     this.metricFiles.remove(s.id);
+    // Its own files are never deleted with it: here they go to Downloads. Elsewhere (moved, on a factory,
+    // on a computer that covers) the folder stays: this computer's Downloads aren't its owner's.
+    if (!opts.moved && !opts.filesStay && !this.deps.scope && !this.deps.covers) this.whaleFiles.handOver(s.id, () => freeName(this.exportDir(s), 'Files'));
     const { [s.id]: _outputs, ...outputs } = this.outputs;
     this.outputs = outputs;
     // The variables it held here go too, deleted or moved: where it runs now has its own.
@@ -1086,7 +1101,8 @@ export class Sentinels {
         const was = this.items.find((i) => i.id === id);
         if (was) this.replace({ ...was, pausedWhy: why, updatedAt: this.now() });
       },
-      remove: (id, everywhere) => this.remove(id, { moved: !everywhere }),
+      remove: (id, everywhere) => this.remove(id, { moved: !everywhere, filesStay: true }),
+      whaleFiles: this.whaleFiles,
     };
   }
 
@@ -1455,7 +1471,8 @@ export class Sentinels {
   forRun(channel: string, from: string, member?: string, turn: SentinelTurn = {}): RunSentinel | undefined {
     const run = this.turnFor(channel, from, member, turn);
     const stepFolder = run && this.stepFolderOf(channel, member);
-    return stepFolder ? { ...run, stepFolder } : run;
+    const whaleFolder = run && this.whaleFolderOf(channel, member, run);
+    return stepFolder || whaleFolder ? { ...run!, ...(stepFolder ? { stepFolder } : {}), ...(whaleFolder ? { whaleFolder } : {}) } : run;
   }
 
   /** The folder of the run a conversation is: the one going there, else the newest that was there (you reply in it later). */
@@ -1465,6 +1482,23 @@ export class Sentinels {
     const run = [...this.runs].reverse().find((r) => !r.ranBy && (r.channel === channel || r.steps.some((s) => s.channel === channel)));
     const its = run && this.items.find((s) => s.id === run.sentinelId);
     return its && this.within(its, this.deps.scope?.(member, channel)) ? this.folders.folder(run.id) : undefined;
+  }
+
+  /** A whale's own folder, for a run of it (also when you reply in its conversation later) and its own chat. Not for a turn that only looks, a thought, or a friend's. */
+  private whaleFolderOf(channel: string, member: string | undefined, turn: RunSentinel): string | undefined {
+    if (turn.onlyLooks || this.thinker.at(channel)) return undefined;
+    const its = this.whaleAt(channel);
+    return its && !its.friend && (this.runsIn(channel) || this.within(its, this.deps.scope?.(member, channel))) ? this.whaleFiles.make(its.id) : undefined;
+  }
+
+  /** The whale whose run, or own chat, a conversation is. One on a factory works there: none here. */
+  private whaleAt(channel: string): Sentinel | undefined {
+    const active = [...this.active.values()].find((a) => a.claude?.channel === channel);
+    if (active) return active.sentinel;
+    const own = sentinelOfBotChannel(this.items, channel);
+    if (own) return own;
+    const run = [...this.runs].reverse().find((r) => !r.ranBy && (r.channel === channel || r.steps.some((s) => s.channel === channel)));
+    return run && this.items.find((s) => s.id === run.sentinelId);
   }
 
   private turnFor(channel: string, from: string, member: string | undefined, turn: SentinelTurn): RunSentinel | undefined {
@@ -1501,6 +1535,7 @@ export class Sentinels {
         // On a factory the pod's are its admins' to see.
         variables: own.from ? [] : Object.keys(scope === undefined ? this.heldBy(own.id) : (this.deps.vars?.of(own.id) ?? {})),
         ...(word && word.rights < RIGHTS.asked ? { nobodyAsked: word.rights === RIGHTS.looks || (word.rights === RIGHTS.unasked && own.access === 'look') ? 'look' as const : 'work' as const } : {}),
+        ...(!own.from && !own.friend && word?.rights !== RIGHTS.looks ? this.filesTold(own.id) : {}),
         runs: this.runLines(own, 15, scope),
         ...(this.thinker.pace(own) === 'off' ? {} : { ahead: this.chats.mindOf(own.id).moments.map((m) => momentLine(m, this.metrics[own.id] ?? {}, this.tzOf(own.id))) }),
         metrics: this.metricList((s) => s.id === own.id) || 'Nothing yet.',
@@ -1514,6 +1549,11 @@ export class Sentinels {
     // The Sentinel chat (§12): how Sentinel works, and all of it as it is now.
     if (isSentinelChat(channel)) return { tools: this.toolsFor(undefined, undefined, undefined, undefined, false, channel, scope, word), dashboard: this.dashboardTools(undefined, undefined, undefined, scope), brief: sentinelChatBrief([...mine.map(this.byItsName), ...(this.guests?.state().items ?? [])], this.dashboards.list().map((d) => this.seenOn(d, scope)), this.metricList((s) => this.within(s, scope)), RECIPES, (sn) => this.lastLine(sn, scope)) + this.factoryLine(), inRun: false, ...seen };
     return { tools: this.toolsFor(undefined, undefined, undefined, undefined, false, channel, scope, word), dashboard: this.dashboardTools(undefined, undefined, undefined, scope), brief: sentinelNote() + this.factoryLine(), inRun: false, ...seen };
+  }
+
+  private filesTold(id: string): { readonly files?: { readonly folder: string; readonly list: readonly WhaleFile[] } } {
+    const folder = this.whaleFiles.make(id);
+    return folder ? { files: { folder, list: this.whaleFiles.list(id) } } : {};
   }
 
   /** What a run's agent is told on a factory that covers for a computer: what it can't do there, and what time it is for the user. */
@@ -2005,13 +2045,37 @@ export class Sentinels {
   private launch(s: Sentinel, run: Run): Run {
     const active: ActiveRun = { run, sentinel: s, abort: new AbortController(), deadline: this.now() + s.limits.minutes * 60_000, places: {} };
     this.active.set(s.id, active);
+    const before = this.whaleFiles.seen(s.id);
     this.folders.write(run.id, 'trigger.json', `${JSON.stringify(run.trigger, null, 2)}\n`);
     this.record(run);
     // A run is the sentinel's, not the call's that started it (Run Now from a member's app): nothing in it asks as them.
     void runAsAsker(undefined, () => this.runner.execute(active, (r) => !this.closed && this.record(r)))
       .catch((err: unknown) => ({ ...active.run, state: 'failed' as const, why: this.clean(active.sentinel.id, err instanceof Error ? err.message : String(err)), headline: 'Something went wrong', endedAt: this.now() }))
-      .then((final) => this.finished(active, final));
+      .then((final) => this.finished(active, { ...final, ...this.madeSince(s.id, before) }));
     return active.run;
+  }
+
+  /** The files a whale made or changed for you since, as a run or a message keeps them. */
+  private madeSince(id: string, before: FilesSeen): { readonly made?: readonly RunMade[] } {
+    const made = this.whaleFiles.since(id, before).slice(0, MADE_KEPT).map(({ name, size }) => ({ name, size }));
+    return made.length ? { made } : {};
+  }
+
+  /** A turn of a whale's own chat: the files it made there show under its answer, as a run's do. */
+  private watchTurn(a: Extract<Action, { type: 'agent_event' }>): void {
+    if (a.event === 'started' && a.channel) {
+      const own = sentinelOfBotChannel(this.items, a.channel);
+      if (own && !own.friend) this.turnFiles.set(a.requestId, { id: own.id, seen: this.whaleFiles.seen(own.id) });
+      return;
+    }
+    const turn = this.turnFiles.get(a.requestId);
+    if (!turn || !['done', 'error', 'denied'].includes(a.event)) return;
+    this.turnFiles.delete(a.requestId);
+    // While it runs too, what is new is the run's to show.
+    const s = this.active.has(turn.id) ? undefined : this.items.find((x) => x.id === turn.id);
+    const { made } = s ? this.madeSince(s.id, turn.seen) : {};
+    // After its answer, which this event is putting in the chat right now.
+    if (s && made) queueMicrotask(() => !this.closed && this.voice.says(s, made.length === 1 ? `Here is ${baseName(made[0]!.name)}.` : `Here are ${made.length} files.`, { kind: 'note', made }));
   }
 
   private finished(active: ActiveRun, run: Run): void {
@@ -2433,6 +2497,7 @@ export class Sentinels {
   private onAction(a: Action): void {
     if (this.closed) return;
     if (a.type === 'chat' && !a.byAgent && a.channel) return this.voice.heard(a.channel);
+    if (a.type === 'agent_event') return this.watchTurn(a);
     if (a.type !== 'board_issue') return;
     const issue = a.issue;
     for (const active of this.active.values()) {
@@ -3072,7 +3137,7 @@ export class Sentinels {
     const files = runs.flatMap((r) => r.files);
     const sizeOf = (documents: boolean): number => files.filter((f) => (f.kind === 'document') === documents).reduce((n, f) => n + f.size, 0);
     const bytes = { runs: sizeOf(false), documents: sizeOf(true), numbers: this.metricFiles.bytesOf(s.id), chat: this.chats.bytesOf(s.id) };
-    return { metrics, runs, keepsDays: this.filesKeepDays(s), ...(s.remember !== undefined ? { remember: s.remember } : {}), bytes };
+    return { files: this.whaleFiles.list(s.id), metrics, runs, keepsDays: this.filesKeepDays(s), ...(s.remember !== undefined ? { remember: s.remember } : {}), bytes };
   }
 
   /** A run's file as you read its name: a document's own, the report, a step's by the step ("Ask Stripe.txt"). */
@@ -3130,7 +3195,7 @@ export class Sentinels {
    */
   dataExport(sentinel: string, what: { readonly metric: string; readonly format: ExportFormat } | { readonly runId: string }): string {
     const s = this.need(sentinel);
-    const base = path.join(this.deps.home ?? os.homedir(), 'Downloads', 'Beluga', s.name.replace(/[/\\:*?"<>|\u0000-\u001f]+/g, '-').trim().slice(0, 80) || s.id);
+    const base = this.exportDir(s);
     mkdirSync(base, { recursive: true });
     if ('metric' in what) {
       const out = this.metricExport(s.id, what.metric, what.format);
@@ -3151,6 +3216,69 @@ export class Sentinels {
       const named = doc ? f.name.slice(FILES_DIR.length + 1) : step ? `${step[1]} ${(s.steps.find((x) => x.id === r.steps[Number(step[1]) - 1]?.id)?.name ?? 'Step').replace(/[/\\:*?"<>|]+/g, '-')}.txt` : f.name;
       writeFileSync(freeName(dir, named), doc ? bytes : this.clean(s.id, new TextDecoder().decode(bytes)));
     }
+    return dir;
+  }
+
+  /** The user's own folder for what they take out of a whale. */
+  private exportDir(s: Pick<Sentinel, 'id' | 'name'>): string {
+    const name = s.name.replace(/[/\\:*?"<>|\u0000-\u001f]+/g, '-').replace(/^\.+/, '').trim().slice(0, 80);
+    return path.join(this.deps.home ?? os.homedir(), 'Downloads', 'Beluga', name || s.id);
+  }
+
+  /** One of a whale's own files as the viewer reads it: text with nothing in it that looks like a key. `max`: the most that may come (a preview takes the start). */
+  whaleFile(ref: string, name: string, max = 20 * 1024 * 1024): DocumentRead {
+    const s = this.need(ref);
+    const got = this.whaleFileBytes(s.id, name);
+    const read = documentRead(got.name, got.mime, got.bytes, max) ?? { name: got.name, mime: got.mime, size: got.bytes.byteLength, tooBig: true as const };
+    return { ...read, runId: '', at: got.at };
+  }
+
+  /** The same, whole: for the phone, which streams it. */
+  whaleFileBytes(ref: string, name: string): { readonly name: string; readonly mime: string; readonly bytes: Uint8Array; readonly at: number } {
+    const s = this.need(ref);
+    const got = this.whaleFiles.read(s.id, name);
+    if (!got) throw new Error(this.whaleFiles.pathOf(s.id, name) ? `${baseName(name)} is too big to show here: open it on ${THE_COMPUTER}` : `${baseName(name)} is no longer in ${botOf(s).name}’s files`);
+    const named = documentMime(name);
+    // A script or a file of no known kind that reads as text is shown as text.
+    const mime = named === 'application/octet-stream' && !got.bytes.subarray(0, 8192).includes(0) ? 'text/plain' : named;
+    const text = mime.startsWith('text/') || mime === 'application/json' || mime === 'image/svg+xml';
+    return { name: baseName(name), mime, bytes: text ? new TextEncoder().encode(this.clean(s.id, new TextDecoder().decode(got.bytes))) : got.bytes, at: got.at };
+  }
+
+  /** The same of a whale on a factory too, read there. */
+  async whaleFileFor(ref: string, name: string): Promise<{ readonly name: string; readonly mime: string; readonly bytes: Uint8Array }> {
+    if (!this.guests?.holds(ref)) return this.whaleFileBytes(ref, name);
+    const doc = (await this.guests.call('sentinel.file', [ref, name])) as DocumentRead;
+    if (doc.tooBig) throw new Error(`${doc.name} is too big to show here`);
+    return { name: doc.name, mime: doc.mime, bytes: doc.base64 !== undefined ? Buffer.from(doc.base64, 'base64') : new TextEncoder().encode(doc.text ?? '') };
+  }
+
+  /** Where one is on this computer, to open it in its own app or show it. */
+  whaleFilePath(ref: string, name: string): string {
+    const s = this.need(ref);
+    const file = this.whaleFiles.pathOf(s.id, name);
+    if (!file) throw new Error(`${baseName(name)} is no longer in ${botOf(s).name}’s files`);
+    return file;
+  }
+
+  /** The same for a whale on a factory too: its file is saved in Downloads here first (a new copy, never over another). */
+  async whaleFileHere(ref: string, name: string): Promise<string> {
+    const { guests } = this;
+    if (!guests?.holds(ref)) return this.whaleFilePath(ref, name);
+    const doc = (await guests.call('sentinel.file', [ref, name])) as DocumentRead;
+    if (doc.tooBig || doc.cut) throw new Error(`${doc.name} is too big to bring here (${sizeWords(doc.size)})`);
+    const dir = this.exportDir(guests.find(ref) ?? { id: ref, name: ref });
+    mkdirSync(dir, { recursive: true });
+    const file = freeName(dir, safeFileName(name));
+    writeFileSync(file, doc.base64 !== undefined ? Buffer.from(doc.base64, 'base64') : (doc.text ?? ''));
+    return file;
+  }
+
+  /** A whale's own folder, to show it. */
+  whaleFolder(ref: string): string {
+    const s = this.need(ref);
+    const dir = this.whaleFiles.make(s.id);
+    if (!dir) throw new Error(`“${s.name}” has no folder on ${THIS_COMPUTER}`);
     return dir;
   }
 
@@ -3856,6 +3984,8 @@ function freeName(dir: string, name: string): string {
 
 /** What a sentinel keeps (dataList). */
 export interface SentinelData {
+  /** Its own folder's files, newest first (none: from an older Beluga). */
+  readonly files?: readonly WhaleFile[];
   readonly metrics: ReadonlyArray<{ readonly name: string; readonly label: string; readonly kind: MetricKind; readonly unit: MetricUnit; readonly lines: number; readonly first?: number; readonly last?: number; readonly rows?: number }>;
   readonly runs: ReadonlyArray<{ readonly runId: string; readonly at: number; readonly headline: string; readonly state: RunSummary['state']; readonly files: ReadonlyArray<{ readonly name: string; readonly label: string; readonly kind: 'report' | 'step' | 'document'; readonly size: number }> }>;
   /** How many days its documents are kept. */

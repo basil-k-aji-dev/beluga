@@ -13293,5 +13293,12 @@
  "Finished thinking": "思考完毕",
  "Finishing its thinking": "正在结束思考",
  "Set a time to look again": "定了再看一次的时间",
- "Setting a time to look again": "正在定再看一次的时间"
+ "Setting a time to look again": "正在定再看一次的时间",
+ "My files": "我的文件",
+ "My scripts and notes": "我的脚本和笔记",
+ "Files it made": "它制作的文件",
+ "Can’t be read now": "现在无法读取",
+ "Save to Downloads": "保存到“下载”",
+ "Nothing yet. Ask me for a report, a chart or a table, and it stays here.": "还没有。让我做一份报告、图表或表格，它会留在这里。",
+ "It stops watching, and a run going now stops. Its past runs’ reports go with the next clean-up. The files in its folder are kept: you find them in Downloads › Beluga. The rest can’t be undone.": "它会停止守望，正在进行的运行也会停止。过往运行的报告会在下次清理时删除。它文件夹里的文件会保留：在“下载 › Beluga”中可以找到。其余的无法撤销。"
 }

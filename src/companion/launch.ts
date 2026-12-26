@@ -519,6 +519,7 @@ export function launchCompanion(opts: CompanionLaunch): () => Promise<void> {
     documents: (d) => {
       const sn = needSentinel(opts.session);
       if (d.run !== undefined) return Promise.resolve(sn.runFileBytes(d.run, d.name));
+      if (d.file !== undefined) return sn.whaleFileFor(d.sentinelId, d.file);
       if (d.history !== undefined) {
         const out = sn.metricExport(d.sentinelId, d.history, 'csv');
         return Promise.resolve({ name: out.name, mime: out.mime, bytes: new TextEncoder().encode(out.text) });

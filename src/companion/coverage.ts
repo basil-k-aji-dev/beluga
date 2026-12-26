@@ -1041,6 +1041,9 @@ export const PHONE: Record<Method, Side> = {
   'sentinel.dataList': 'phone',
   'sentinel.runFile': 'mac',
   'sentinel.runFileOpen': 'phone',
+  'sentinel.file': 'mac',
+  'sentinel.fileOpen': 'phone',
+  'sentinel.filesReveal': 'mac',
   'sentinel.dataExport': 'mac',
   'sentinel.dataReveal': 'mac',
   // An action cell's button runs a sentinel with its row, as Run Now does from the phone.

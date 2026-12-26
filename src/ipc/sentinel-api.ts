@@ -100,6 +100,13 @@ export const SENTINEL_API = {
   'sentinel.runFile': { args: z.tuple([id, z.string().min(1).max(220)]) },
   // The same file opened in its own app on the Mac, or (`reveal`) shown in Finder.
   'sentinel.runFileOpen': { args: z.tuple([id, z.string().min(1).max(220), z.enum(['open', 'reveal']).optional()]) },
+  // One of a whale's own files (whale-files.ts; `sentinel.dataList` lists them), by its name in its folder, as `sentinel.document`
+  // reads; text redacted. With a number: at most so many bytes, the start of a text (a card's preview).
+  'sentinel.file': { args: z.tuple([id, z.string().min(1).max(500), z.number().int().min(1).max(20 * 1024 * 1024).optional()]) },
+  // The same file opened in its own app, or (`reveal`) shown in its folder. One on a factory is saved in Downloads here first.
+  'sentinel.fileOpen': { args: z.tuple([id, z.string().min(1).max(500), z.enum(['open', 'reveal']).optional()]) },
+  // Show a whale's own folder.
+  'sentinel.filesReveal': { args: z.tuple([id]) },
   // Take it out: a metric's whole history (CSV or JSON) or a run's files, written to ~/Downloads/Beluga/<sentinel>/ and shown in Finder.
   'sentinel.dataExport': { args: z.tuple([id, z.union([z.object({ metric: z.string().min(1).max(80), format: z.enum(['csv', 'json']) }), z.object({ runId: id })])]) },
   // Show its numbers' folder, or a run's folder, in Finder.
