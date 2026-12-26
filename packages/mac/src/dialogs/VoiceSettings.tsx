@@ -34,7 +34,7 @@ export function VoiceSettings() {
   const spoken = VOICE_LANGUAGES.find((l) => l.code === claudeVoiceLanguage(prefs.voiceLanguage, navigator.language))?.label ?? 'your language';
 
   // The models here, and how far one coming is (every 1.5 s while one comes).
-  const coming = models?.models.some((m) => m.progress !== undefined) ?? false;
+  const coming = (models?.models.some((m) => m.progress !== undefined) || models?.gpu?.progress !== undefined) ?? false;
   useEffect(() => {
     let alive = true;
     let t: ReturnType<typeof setTimeout> | undefined;
@@ -116,7 +116,7 @@ export function VoiceSettings() {
             label={VOICE_MODELS[m.model].label}
             detail={
               m.ready
-                ? `On ${thisComputer()} · ${voiceSize(m.bytes)}${m.model === using ? ' · in use' : ''}`
+                ? `On ${thisComputer()} · ${voiceSize(m.bytes)}${m.model === using ? ' · in use' : ''}${m.on ? ` · runs on ${m.on === 'cpu' ? 'the processor' : m.on}` : ''}`
                 : m.progress !== undefined
                   ? `Getting it · ${Math.round(m.progress * 100)}% of ${voiceSize(m.bytes)}`
                   : (m.error ?? `${voiceSize(m.bytes)}, once. It comes by itself the first time you speak${m.model === using ? '' : ' with it'}.`)
@@ -129,6 +129,20 @@ export function VoiceSettings() {
             )}
           </Row>
         ))}
+        {models?.gpu ? (
+          <Row
+            label="Graphics card"
+            detail={
+              models.gpu.ready
+                ? 'Whisper Turbo and Parakeet run on it when that’s faster.'
+                : models.gpu.progress !== undefined
+                  ? `Getting it · ${Math.round(models.gpu.progress * 100)}% of ${voiceSize(models.gpu.bytes)}`
+                  : (models.gpu.error ?? `Whisper Turbo and Parakeet run on the processor now. Get support for your graphics card (${voiceSize(models.gpu.bytes)}) to make them faster.`)
+            }
+          >
+            {models.gpu.ready || models.gpu.progress !== undefined ? null : <Button onClick={() => void api.voice.getGpu().then((v) => setModels(v as VoiceMacView), () => undefined)}>Get Now</Button>}
+          </Row>
+        ) : null}
       </Group>
 
       <Group title="Talk shortcut">
@@ -192,7 +206,7 @@ export function VoiceSettings() {
           <Switch label="Send right away" on={prefs.voiceSend} onChange={(v) => setPrefs({ voiceSend: v })} />
         </Row>
       </Group>
-      <p className={s.note}>{claudeWrites ? `Claude listens to the microphone ${osName()} uses and sends the sound to Anthropic. Pick Whisper Turbo or Parakeet to keep it on ${thisComputer()}. ` : null}{claudeWrites ? 'With those, what you say' : 'What you say'} is written down on {thisComputer()}, on its GPU, and the recording is deleted at once. Nothing leaves {yourComputer()}. Your phone uses the same models when it’s set to run on {yourComputer()}.</p>
+      <p className={s.note}>{claudeWrites ? `Claude listens to the microphone ${osName()} uses and sends the sound to Anthropic. Pick Whisper Turbo or Parakeet to keep it on ${thisComputer()}. ` : null}{claudeWrites ? 'With those, what you say' : 'What you say'} is written down on {thisComputer()}, and the recording is deleted at once. Nothing leaves {yourComputer()}. Your phone uses the same models when it’s set to run on {yourComputer()}.</p>
     </>
   );
 }
