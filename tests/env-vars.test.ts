@@ -33,6 +33,11 @@ describe('environment variables: names and pasted text', () => {
       { key: 'EMPTY', value: '' },
     ]);
     expect(skipped).toEqual(['not a line', '9BAD=x']);
+    expect(parseEnvText('DATABASE_URL="postgres://db/app" # prod\nNAME=\'two words\' # note\nHASH="a # b"').vars).toEqual([
+      { key: 'DATABASE_URL', value: 'postgres://db/app' },
+      { key: 'NAME', value: 'two words' },
+      { key: 'HASH', value: 'a # b' },
+    ]);
   });
 
   it('merges layers so later ones win, and imports over existing rows in place', () => {
