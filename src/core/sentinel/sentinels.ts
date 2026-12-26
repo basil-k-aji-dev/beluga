@@ -769,6 +769,16 @@ export class Sentinels {
     return chatSchedules({ items: this.items, nextAt, runs: this.runs }, ref);
   }
 
+  /** A chat of yours goes by another channel now (it moved into Chats): the schedules that wake it follow. */
+  chatMoved(was: string, now: string): void {
+    const self = this.deps.selfId();
+    const from = `${self}/${was}`;
+    for (const s of this.items) {
+      if (!s.steps.some((st) => st.kind === 'chat' && st.to === from)) continue;
+      this.replace({ ...s, steps: s.steps.map((st) => (st.kind === 'chat' && st.to === from ? { ...st, to: `${self}/${now}` } : st)) });
+    }
+  }
+
   /** A sentinel's whole index, newest first. */
   runsOf(ref: string): RunSummary[] {
     const id = this.need(ref).id;

@@ -799,10 +799,10 @@ export class CompanionHost {
       if (typeof id !== 'string') throw new Error('Couldn’t start a chat in that project');
       channel = `ws:${id}`;
     } else {
-      // An older phone's Your Mac (`conv:mac:assistant`) is the chat open on the Mac once the first is deleted.
+      // Your Mac's topics (`conv:mac:assistant…`) are the plain chat they go to.
       channel = phoneChannel(this.state(), a.target.topic.slice('conv:'.length));
       if (macChatTarget(this.state(), channel, { newest: true }) === 'new') {
-        // Your chats are in Chats (`yourMacInChats`) and there is none yet: Ask your Mac starts one.
+        // Your chats are in Chats and there is none yet: Ask your Mac starts one.
         const id = await this.must(caller, 'workspaces.newChat', ['chats', chatTitleFrom(a.text, 'From my phone'), null, { titleFrom: a.text }]);
         if (typeof id !== 'string') throw new Error('Couldn’t start a chat');
         channel = `ws:${id}`;
@@ -971,7 +971,10 @@ export class CompanionHost {
     // A conversation asked from the phone: tell it when its answer is done.
     if (method === 'session.submit') {
       const channel = (args[1] as { channel?: unknown } | null | undefined)?.channel;
-      this.phoneRuns.set(typeof channel === 'string' ? channel : 'room', false);
+      const to = typeof channel === 'string' ? phoneChannel(this.state(), channel) : 'room';
+      this.phoneRuns.set(to, false);
+      // Steer and Queue in Your Mac's topic: the plain chat the phone shows there, never a new one.
+      if (typeof channel === 'string' && to !== channel) args = [args[0], { ...(args[1] as object), channel: to }, ...args.slice(2)];
     }
     const out = await this.opts.call(link.clientId, method, args);
     // What a sentinel keeps (BLG-392): each run's file and each metric's history (as CSV) as a ref the phone streams.

@@ -591,27 +591,28 @@ through the relay (end-to-end encrypted)". Raw codes never reach the surface.
 On the Mac, Settings › Devices › Phone › Reaching your Mac says whether phones on other networks get through
 (`companion.relay`: ready, starting, off), and the footer popover says so when it isn't ready.
 
-## Your Mac in Chats (a proposal)
+## Your Mac in Chats
 
-With the Mac's setting **Your Mac in Chats** on (`yourMacInChats`, off by default and never synced),
-every chat with no project can use the Mac's tools (screenshot, device info, list work, start a
-worktree, a task or a plan, archive a worktree), and Your Mac's own chats move into Chats once:
-each becomes a plain chat with its title, history and agent session, working on in the folder
-it worked in (its own `~/.beluga/assistant/chat-work/<id>/`, or the shared `work/` for a chat from
-before chats had their own). Their old files stay where they were. Beluga's own chats (a sentinel's
-run) stay Your Mac's.
+Your Mac has no row or chats of its own on the Mac (BLG-1862). Every chat with no project can use
+the Mac's tools (screenshot, device info, list work, start a worktree, a task or a plan, archive a
+worktree). The chats an older Beluga kept in Your Mac move into Chats once, at the first start: each
+becomes a plain chat with its title, history and agent session, working on in the folder it worked in
+(its own `~/.beluga/assistant/chat-work/<id>/`, or the shared `work/` for a chat from before chats had
+their own). Its threads, its schedules and the worktrees that report back to it name the plain chat
+from then on. The old history files stay where they were. Beluga's own chats (a whale's run, an Ask
+chat) stay Your Mac's. There is no setting for this; a `yourMacInChats` saved by an older Beluga is
+ignored.
 
 The link's frames do not change, so no protocol bump: phones of every version keep working.
 
 - `conv:mac:assistant` and `conv:mac:assistant:<id>` still answer. A chat that moved is the plain
   chat it became; any other is the plain chat you used last (`phoneChannel`, `macChatTarget`).
   With no plain chat yet, asking there (`ask` with that topic) starts one, and its topic comes back.
-- Home's `assistant` (Ask your Mac) is that same chat, titled Your Mac. `macChats` is empty.
+- Steer and Queue in such a topic (`session.submit`) go to that same chat.
+- Home's `assistant` (Ask your Mac) is that same chat, titled Your Mac. `macChats` lists only Ask chats.
 - `assistant.newChat` (1.14) makes a plain chat and answers a Your Mac name for it, so an older
   phone opens it. `assistant.deleteChat` on such a name does nothing: delete the chat on the Mac.
 - Open on your Mac for an old topic opens the plain chat, or a new chat when there is none.
-
-Off again, Your Mac shows the moved chats as before. The plain chats stay in Chats.
 
 ## Keeping your Mac awake
 
@@ -794,33 +795,24 @@ model's name for it follows (the id stays).
 
 ## Your Mac (BLG-47)
 
-One conversation with your own agent for the whole Mac, not one project or worktree: "Take a
-screenshot and send it to me", "What's using my CPU?", "Start a worktree in beluga for the login
-bug", "Open a task to fix X". The same conversation on both screens: the Ask sheet's first target
-and Home's compact **Ask your Mac** row on the phone (`conv:mac:assistant`, live steps, Steer and
-Queue, outputs, as any conversation), the sidebar's top row on the Mac (the `assistant` view).
+Your own agent for the whole Mac, not one project or worktree: "Take a screenshot and send it to
+me", "What's using my CPU?", "Start a worktree in beluga for the login bug", "Open a task to fix X".
+On the phone it is the Ask sheet's first target and Home's compact **Ask your Mac** row
+(`conv:mac:assistant`, live steps, Steer and Queue, outputs, as any conversation); it goes on in the
+chat with no project you used last. On the Mac it is any chat in Chats (see Your Mac in Chats).
 
-- **Its chats (BLG-102).** Several at once, tabs on its page on the Mac: + starts one, × deletes
-  one for good after asking (its messages here and on the phone, its folder, its agent's transcript;
-  there's no archive; deleting the last leaves a fresh one). Each is its own conversation: the first
-  keeps `conv:mac:assistant`, the others are `conv:mac:assistant:<id>` (`isMacTopic`). The tab open
-  on the Mac is Home's `assistant` (its topic), so Ask your Mac talks to it; the others are listed
-  by name ("Your Mac · …") wherever conversations are (working now, what needs you). An older
-  phone, knowing only `conv:mac:assistant`, reaches the open chat once the first one is deleted
-  (`phoneChannel`), and a message it sends there brings the first chat back as a tab.
-- **Its chats on the phone (1.14, `SINCE.macChats`).** Home's `macChats` lists every chat in tab
-  order, each titled by its tab. Ask your Mac's chats button (or a long-press) and the chats button
-  in a Your Mac conversation open the list: New chat on top (`assistant.newChat`, a new tab on the
-  Mac too, opened on the phone), a chat to switch to, a long-press to delete one for good after
-  asking (`assistant.deleteChat`; also under •••). Opening a chat on the phone doesn't move the
-  Mac's open tab (`assistant.openChat` stays the Mac's).
-- **Where it runs.** Each chat's agent works in its own folder, `~/.beluga/assistant/chat-work/<id>/`
-  (its scratch folder is `.beluga/scratch/` in it; the Mac's Scratch tab shows the open chat's).
+- **The chats it still has.** Beluga's own keep `conv:mac:assistant:<id>` (`isMacTopic`): a whale
+  run's, and Ask chats, which Home's `macChats` lists (1.14, `SINCE.macChats`) so the phone can open
+  one or delete it for good after asking (`assistant.deleteChat`). New chat in that list
+  (`assistant.newChat`) makes a plain chat.
+- **Where it runs.** A plain chat works in its own folder. Each of Beluga's own works in
+  `~/.beluga/assistant/chat-work/<id>/` (its scratch folder is `.beluga/scratch/` in it; the Mac's
+  Scratch tab shows the open chat's).
   Deleting a chat deletes that folder with it. A chat made before chats had their own folders
   (no `own` in `chats.json`) keeps the shared `work/`, where its agent session is filed. Each
   chat's agent session id and history sit in `chats/<id>/` (`state.json`, `history.json`;
   `chats.json` lists them in tab order with the one open). The one chat from before BLG-102 (`state.json`, `history.json`) moves into `chats/main/`
-  on the first start. Everything in Beluga's home is secret to the phone (`isSecretPath`) except the folders
+  on the first start, then into Chats. Everything in Beluga's home is secret to the phone (`isSecretPath`) except the folders
   the agent works in (`workspaces`, `chats`, `tasks/work`…): `assistant/work` and `assistant/chat-work` join them, narrowly, the
   way friends' tasks' `tasks/work` did, and nothing beside it does. Credentials are secret anywhere,
   so a `.env` in it still never leaves. Outside the home (`~/Beluga Assistant`) would have put a

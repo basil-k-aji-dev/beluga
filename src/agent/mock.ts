@@ -1237,7 +1237,7 @@ export function createMockBackend(bridge: RoomBridge, pace = 1): AgentBackend {
     if (input.threadTools && /\bkeep working$/i.test(input.prompt.trim())) await sleep(3_600_000, input.signal);
     // Plan mode, and questions back to you, work in the demo too.
     if (input.plan) return mockPlan(input, pace);
-    // This computer's tools (Your Mac, and a chat with no project with `yourMacInChats` on): a screenshot, what runs.
+    // This computer's tools (Your Mac, and a chat with no project): a screenshot, what runs.
     if (input.macTools && MAC_ASK.test(input.prompt)) return mockMacAsk(input, input.macTools, pace);
     // A friend's Claude answered after this conversation's turn ended: carry on with it.
     if (/^\[(?:beluga|klaud)\] /.test(input.prompt)) {

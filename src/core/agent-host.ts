@@ -217,7 +217,7 @@ export interface AgentHostDeps {
    * `threadsBrief`: what Claude is told in a run with the thread tools (project work goes to a thread), when it differs.
    */
   readonly assistant?: (channel: string, from: string) => { readonly place: AgentPlace; readonly tools: MacTools; readonly brief: string; readonly threadsBrief?: string; readonly ask?: true } | undefined;
-  /** A chat with no project, with `yourMacInChats` on: Your Mac's tools and brief, in its own place (core/assistant). */
+  /** A chat with no project: Your Mac's tools and brief, in its own place (core/assistant). */
   readonly plainChatMac?: (channel: string, from: string) => { readonly tools: MacTools; readonly brief: string; readonly threadsBrief?: string } | undefined;
   /** Your own agent asked in a friend's worktree (your "@claude" there): where it runs here, and what it's told about theirs. */
   readonly guestRun?: (channel: string, from: string) => { readonly place: AgentPlace; readonly brief: string } | undefined;
@@ -2152,7 +2152,7 @@ export class AgentHost {
     // A friend's request in your project gets a fresh conversation in its main folder: questions only.
     // "Your Mac": its own folder and session, and its tools (your runs only: nobody else can write there).
     const mac = root ? undefined : this.deps.assistant?.(body.channel, from);
-    // A chat with no project gets Your Mac's tools too (the `yourMacInChats` proposal), and keeps its own place.
+    // A chat with no project gets Your Mac's tools too, and keeps its own place.
     const macHere = root || mac ? undefined : this.deps.plainChatMac?.(body.channel, from);
     // The Sentinel chat: its own folder and session (your runs only).
     const sentinelChat = root || mac ? undefined : this.deps.sentinelChat?.(body.channel, from);

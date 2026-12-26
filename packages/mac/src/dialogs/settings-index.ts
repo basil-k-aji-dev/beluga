@@ -240,7 +240,7 @@ export const SETTINGS: readonly Entry[] = [
     ['Workers each', 'Custom: workers each run uses.', 'heavy workers threads cores'],
     ['Now', 'What is running and waiting right now.', 'heavy tests builds running waiting queue status'],
   ]),
-  ...rows('limits', 'Open chats', [['Chats kept at once', `How many chats ${ASSISTANT_TITLE} and Your Pod keep as tabs.`, 'chat limit tabs whale pod sentinel']]),
+  ...rows('limits', 'Open chats', [['Chats kept at once', 'How many chats Your Pod keeps as tabs.', 'chat limit tabs whale pod sentinel']]),
   ...rows('limits', THREAD_LIMITS_GROUP, [
     ['Levels of threads', 'How deep a chat’s threads go.', 'thread depth child sub-agent limit'],
     ['Working at once in one chat’s tree', 'Threads working under one chat.', 'thread running tree limit'],
@@ -252,7 +252,7 @@ export const SETTINGS: readonly Entry[] = [
     ['Model for chat names', 'Which model writes the name of a new chat.', 'chat title name naming model haiku agent'],
   ]),
   // Only those you changed show (SettingsSearch).
-  ...['Context meter', 'Scratch folder for your agent', 'Scratch tab', 'Chats with no project in Chats', 'Mute chats in Later', 'Main button', 'Button after merging', 'Headers of chats side by side'].map((label): Entry => ({ pane: 'advanced', group: CHANGED_GROUP, label })),
+  ...['Context meter', 'Scratch folder for your agent', 'Scratch tab', 'Mute chats in Later', 'Main button', 'Button after merging', 'Headers of chats side by side'].map((label): Entry => ({ pane: 'advanced', group: CHANGED_GROUP, label })),
   ...rows('starters', 'Beluga’s prompts', EDITABLE_PROMPTS.map((p): [string, string, string] => [p.name, p.detail, `prompt prompts instructions system edit reset ${p.id.replaceAll('-', ' ')}`])),
 
   // Starter Prompts (BLG-1510): a group per place; projects' are made from your projects.

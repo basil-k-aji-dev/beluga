@@ -8,7 +8,7 @@ import { DONE_BUTTON_CHOICES, SHIP_BUTTON_CHOICES } from '../lib/ship-button.js'
  * button that goes back to it. The saved fields and the API stay as they were.
  */
 
-type Daemon = Pick<Settings, 'contextMeter' | 'scratchFolder' | 'yourMacInChats' | 'notify' | 'branchPins'>;
+type Daemon = Pick<Settings, 'contextMeter' | 'scratchFolder' | 'notify' | 'branchPins'>;
 type Local = Pick<UiPrefs, 'scratchTab' | 'splitHeader'>;
 
 export interface ChangedSetting {
@@ -29,7 +29,6 @@ export function changedSettings(d: Daemon, l: Local): ChangedSetting[] {
     !d.contextMeter && { label: 'Context meter', now: 'Hidden', daemon: { contextMeter: true } },
     !d.scratchFolder && { label: 'Scratch folder for your agent', now: 'Off', daemon: { scratchFolder: true } },
     !l.scratchTab && { label: 'Scratch tab', now: 'Hidden', local: { scratchTab: true } },
-    !d.yourMacInChats && { label: 'Chats with no project in Chats', now: 'Off', daemon: { yourMacInChats: true } },
     d.notify.muteLater === false && { label: 'Mute chats in Later', now: 'Off', daemon: { notify: { ...d.notify, muteLater: true } } },
     ship && { label: 'Main button', now: ship.label, daemon: { branchPins: without(pins, ['unshipped', 'uncommitted']) } },
     done && { label: 'Button after merging', now: done.label, daemon: { branchPins: without(pins, ['merged', 'closed']) } },
